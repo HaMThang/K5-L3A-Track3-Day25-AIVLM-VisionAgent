@@ -72,13 +72,7 @@ def infer_convention(samples: list[dict]) -> dict:
                 raw_box = sample.get("raw_box")
                 if raw_box is None:
                     continue
-                converted = convert_with(
-                    raw_box,
-                    sample["img_w"],
-                    sample["img_h"],
-                    scale,
-                    order,
-                )
+                converted = convert_with(raw_box, sample["img_w"], sample["img_h"], scale, order)
                 scores.append(iou(converted, sample["gold_box_norm1000"]))
             mean_iou = sum(scores) / len(scores) if scores else 0.0
             hypotheses.append({"scale": scale, "order": order, "mean_iou": mean_iou})

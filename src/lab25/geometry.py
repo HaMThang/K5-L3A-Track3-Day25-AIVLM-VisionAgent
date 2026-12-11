@@ -12,20 +12,26 @@ def iou(box_a, box_b) -> float:
     - Trả 0.0 nếu một trong hai box là None / rỗng / suy biến (diện tích 0).
     - Kết quả nằm trong [0, 1].
     """
-    if not box_a or not box_b or len(box_a) != 4 or len(box_b) != 4:
+    if not isinstance(box_a, (list, tuple)) or not isinstance(box_b, (list, tuple)):
         return 0.0
-    ax1, ay1, ax2, ay2 = map(float, box_a)
-    bx1, by1, bx2, by2 = map(float, box_b)
-    area_a = max(0.0, ax2 - ax1) * max(0.0, ay2 - ay1)
-    area_b = max(0.0, bx2 - bx1) * max(0.0, by2 - by1)
-    if area_a <= 0 or area_b <= 0:
+    if len(box_a) != 4 or len(box_b) != 4:
         return 0.0
-    # Vùng giao: lấy cạnh trái/trên lớn nhất và cạnh phải/dưới nhỏ nhất.
-    inter_w = max(0.0, min(ax2, bx2) - max(ax1, bx1))
-    inter_h = max(0.0, min(ay2, by2) - max(ay1, by1))
-    inter = inter_w * inter_h
+    try:
+        ax1, ay1, ax2, ay2 = map(float, box_a)
+        bx1, by1, bx2, by2 = map(float, box_b)
+    except (TypeError, ValueError):
+        return 0.0
+    if not all(math.isfinite(v) for v in (ax1, ay1, ax2, ay2, bx1, by1, bx2, by2)):
+        return 0.0
+    if ax2 <= ax1 or ay2 <= ay1 or bx2 <= bx1 or by2 <= by1:
+        return 0.0
+    ix1, iy1 = max(ax1, bx1), max(ay1, by1)
+    ix2, iy2 = min(ax2, bx2), min(ay2, by2)
+    inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+    area_a = (ax2 - ax1) * (ay2 - ay1)
+    area_b = (bx2 - bx1) * (by2 - by1)
     union = area_a + area_b - inter
-    if union <= 0:
+    if union <= 0.0:
         return 0.0
     return max(0.0, min(1.0, inter / union))
 
@@ -44,26 +50,17 @@ def box_errors(box) -> list[str]:
       * 0 <= xmin < xmax <= 1000 và 0 <= ymin < ymax <= 1000
       * BOX_AREA_MIN < area_ratio < BOX_AREA_MAX
     """
-    if box is None:
-        return ["box is None"]
     if not isinstance(box, (list, tuple)) or len(box) != 4:
-        return ["box must be a list of exactly 4 numbers"]
-    for v in box:
-        # bool là lớp con của int trong Python nên phải loại riêng.
-        if isinstance(v, bool) or not isinstance(v, (int, float)):
-            return [f"box value {v!r} is not a number"]
-        if math.isnan(v) or math.isinf(v):
-            return [f"box value {v!r} is NaN/inf"]
-
+        return ["box phải gồm đúng 4 số"]
+    if any(isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) for x in box):
+        return ["box chứa giá trị không phải số hợp lệ"]
+    xmin, ymin, xmax, ymax = map(float, box)
     errors = []
-    x1, y1, x2, y2 = map(float, box)
-    if not (0 <= x1 < x2 <= 1000):
-        errors.append(f"x out of order/range: need 0 <= xmin < xmax <= 1000, got {x1}, {x2}")
-    if not (0 <= y1 < y2 <= 1000):
-        errors.append(f"y out of order/range: need 0 <= ymin < ymax <= 1000, got {y1}, {y2}")
-    ratio = box_area_ratio(box)
-    if not (BOX_AREA_MIN < ratio < BOX_AREA_MAX):
-        errors.append(f"area ratio {ratio:.4f} not in ({BOX_AREA_MIN}, {BOX_AREA_MAX})")
+    if not (0.0 <= xmin < xmax <= 1000.0 and 0.0 <= ymin < ymax <= 1000.0):
+        errors.append("box ngoài phạm vi 0–1000 hoặc min >= max")
+    area = box_area_ratio(box)
+    if not (BOX_AREA_MIN < area < BOX_AREA_MAX):
+        errors.append(f"diện tích box ({area:.4f}) ngoài khoảng ({BOX_AREA_MIN}, {BOX_AREA_MAX})")
     return errors
 
 
@@ -77,37 +74,34 @@ def prediction_errors(pred: dict) -> list[str]:
     Cũng yêu cầu: image_id (str), category (str), latency_ms > 0, model_name (str).
     """
     if not isinstance(pred, dict):
-        return ["prediction is not a dict"]
+        return ["prediction phải là dict"]
     errors = []
-
     for key in ("image_id", "category", "model_name"):
-        if not isinstance(pred.get(key), str) or not pred.get(key):
-            errors.append(f"{key} must be a non-empty string")
-    latency = pred.get("latency_ms")
-    if isinstance(latency, bool) or not isinstance(latency, (int, float)) or not latency > 0:
-        errors.append("latency_ms must be a number > 0")
-
+        val = pred.get(key)
+        if not isinstance(val, str) or not val.strip():
+            errors.append(f"thiếu hoặc sai kiểu {key}")
+    lat = pred.get("latency_ms")
+    if isinstance(lat, bool) or not isinstance(lat, (int, float)) or not math.isfinite(lat) or lat <= 0:
+        errors.append("latency_ms phải > 0")
     abstain = pred.get("abstain")
+    if not isinstance(abstain, bool):
+        errors.append("abstain phải là bool")
+        return errors
     decision = pred.get("decision")
     reason = pred.get("abstain_reason")
     box = pred.get("box_norm1000")
-
-    if not isinstance(abstain, bool):
-        errors.append("abstain must be a boolean")
-    elif abstain:
-        # Quy tắc 1: từ chối thì không được có box.
+    if abstain:
         if decision != "ABSTAIN":
-            errors.append('abstain=true requires decision="ABSTAIN"')
+            errors.append("abstain=True nhưng decision != ABSTAIN")
         if reason not in ABSTAIN_REASONS:
-            errors.append(f"abstain_reason {reason!r} not in {ABSTAIN_REASONS}")
+            errors.append(f"abstain_reason không hợp lệ: {reason!r}")
         if box not in (None, []):
-            errors.append("abstain=true requires box_norm1000 null or []")
+            errors.append("abstain=True nhưng box_norm1000 không rỗng")
     else:
-        # Quy tắc 2: có quyết định thì phải có box hợp lệ làm bằng chứng.
-        if decision not in DECISIONS or decision == "ABSTAIN":
-            errors.append(f"abstain=false requires decision APPROVE/REJECT, got {decision!r}")
+        if decision not in ("APPROVE", "REJECT"):
+            errors.append(f"decision không hợp lệ khi không abstain: {decision!r}")
         if reason is not None:
-            errors.append("abstain=false requires abstain_reason null")
+            errors.append("abstain=False nhưng abstain_reason khác None")
         errors.extend(box_errors(box))
     return errors
 
@@ -118,7 +112,7 @@ def wilson_ci(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
         return (0.0, 1.0)
     p = k / n
     z2 = z * z
-    denom = 1 + z2 / n
-    center = (p + z2 / (2 * n)) / denom
-    margin = z * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / denom
-    return (max(0.0, center - margin), min(1.0, center + margin))
+    denom = 1.0 + z2 / n
+    center = (p + z2 / (2.0 * n)) / denom
+    half = (z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * n)) / n)) / denom
+    return (max(0.0, center - half), min(1.0, center + half))
