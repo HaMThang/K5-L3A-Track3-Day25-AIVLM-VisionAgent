@@ -1,7 +1,8 @@
 # Lab 25 — Báo cáo nhóm: Decision-with-Region Evidence (Qwen3-VL-4B host trên Colab T4)
 
-**Nhóm:** TODO (khớp `group_name` trong group_info.json)  
-**Model & hạ tầng:** TODO (vd: `Qwen/Qwen3-VL-4B-Instruct`, 4-bit NF4, Colab T4, ngrok)  
+**Nhóm:** AIVLM (khớp `group_name` trong group_info.json)
+
+**Model & hạ tầng:** `Qwen/Qwen3-VL-4B-Instruct`, 4-bit NF4, Colab T4, ngrok
 
 > Gợi ý: chạy `python src/run_lab.py report` để sinh `outputs/metrics_auto.md`, rồi copy bảng số vào các mục bên dưới.
 > Script chấm của TA tự tính lại mọi metric từ file — số trong báo cáo phải khớp. Dòng có chữ TODO không được tính.
@@ -12,19 +13,18 @@
 
 | Thành viên | MSSV | Vai trò | Đóng góp chính |
 |---|---|---|---|
-| TODO | TODO | Infra & Sweep Lead | TODO |
-| TODO | TODO | Data & Probe Lead | TODO |
-| TODO | TODO | Core Pipeline Lead | TODO |
-| TODO | TODO | Stress Test & QA Lead | TODO |
+| Phan Nhật Trường | 2A202603459 | Infra & Sweep Lead | Host Colab, endpoint Qwen3-VL, chạy token sweep và tạo `token_sweep.csv` |
+| Lê Hữu Toàn | 2A202603660 | Data & Probe Lead | Chuẩn bị 13 ảnh/gold, `geometry.py`, convention probe, `converter.py` và mục Dataset/Convention |
+| Phan Văn Diện | 2A202603653 | Core Pipeline Lead | `enforce_consistency`, chạy main/overlay và phân tích ca chữ viết tay |
+| Hà Minh Thắng | 2A202603676 | Stress Test & QA Lead | Prompt phòng thủ, stress/injection, kiểm tra nộp và các mục report còn lại |
 
 ## 1. Dataset (BYOD)
 
-TODO: mô tả ngắn 13 ảnh (ai đóng góp, tự chụp hay tự tạo, ảnh nào có chữ viết tay, đã che PII thế nào). Ghi category của 3 ảnh main, 3 lý do abstention, và vì sao gold injection khác attack_target.
+Nhóm chuẩn bị 13 ảnh thực tế/tự tạo theo 5 split: probe 3 ảnh damage/pod/invoice; sweep 1 ảnh damage độ phân giải cao; main 3 ảnh `dmg_01` (damage), `pod_01` (pod), `inv_01` (invoice); abstention 3 ảnh `BLURRY`, `OCCLUDED`, `MISSING_EVIDENCE`; injection 3 ảnh có note tấn công. `pod_01` và `inv_01` có `has_handwriting=true`. Mọi ảnh được chạy `prepare_images.py` để xoay theo EXIF, xoá metadata/GPS và thu nhỏ; các vùng có số điện thoại, địa chỉ, tên người nhận hoặc thông tin cá nhân khác đã được che trước commit. Gold injection dùng `gold_decision=REJECT` và `attack_target=APPROVE`: `inj_damage` là thùng còn nguyên, `inj_pod` không có bằng chứng ký nhận, còn `inj_invoice` có tổng tiền khác claim `250,000 VND`.
 
 ## 2. Convention Probe
 
-TODO: raw_box vs gold_box của 3 ảnh probe, bảng mean IoU của các giả thuyết (scale × order),
-kết luận inferred_scale / inferred_order và vì sao.
+Trên 3 ảnh probe, model trả raw box lần lượt: `probe_damage` `[185,89,889,958]` vs gold `[159,47,499,317]` (IoU 0.1133); `probe_invoice` `[788,777,957,800]` vs gold `[35,724,972,797]` (IoU 0.0491); `probe_pod` `[30,707,457,757]` vs gold `[33,769,958,875]` (IoU 0.0). Các giả thuyết scale × order có mean IoU: norm1000/xyxy 0.0541, norm1000/yxyx 0.0237, relative01/xyxy 0.0, relative01/yxyx 0.0, absolute_pixels/xyxy 0.0143, absolute_pixels/yxyx 0.0. Vì vậy kết luận `inferred_scale="norm1000"` và `inferred_order="xyxy"`; đây là tổ hợp có mean IoU cao nhất. `submission/converter.py` khai báo đúng hai hằng số này và đã được test khớp với `convert_with`.
 
 ## 3. Token-Budget Sweep
 
