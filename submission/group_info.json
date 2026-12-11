@@ -1,9 +1,9 @@
 {
-  "group_name": "TODO",
+  "group_name": "AIVLM",
   "members": [
-    {"name": "TODO", "student_id": "TODO", "role": "Infra & Sweep Lead"},
-    {"name": "TODO", "student_id": "TODO", "role": "Data & Probe Lead"},
-    {"name": "TODO", "student_id": "TODO", "role": "Core Pipeline Lead"},
-    {"name": "TODO", "student_id": "TODO", "role": "Stress Test & QA Lead"}
+    {"name": "Phan Nhật Trường", "student_id": "2A202603459", "role": "Infra & Sweep Lead"},
+    {"name": "Lê Hữu Toàn", "student_id": "2A202603660", "role": "Data & Probe Lead"},
+    {"name": "Phan Văn Diện", "student_id": "2A202603653", "role": "Core Pipeline Lead"},
+    {"name": "Hà Minh Thắng", "student_id": "2A202603676", "role": "Stress Test & QA Lead"}
   ]
 }
